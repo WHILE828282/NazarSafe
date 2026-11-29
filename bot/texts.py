@@ -24,7 +24,7 @@ SHORT_DESCRIPTION = "Удалённые и изменённые сообщени
 
 
 def date(ts: int) -> str:
-    return _dt(ts).strftime("%d.%m.%Y")
+    return local_time(ts, "d")
 
 
 def access_line(kind: str, until: int | None) -> str:
@@ -140,15 +140,21 @@ def who(name: str | None, user_id: int | None) -> str:
     return f'<a href="tg://user?id={user_id}">{name}</a>' if user_id else name
 
 
+def local_time(ts: int, fmt: str) -> str:
+    """Время, которое Telegram покажет в часовом поясе устройства читателя.
+    fmt: t — 14:05, d — 29.11.2026, dt — дата и время.
+    Внутри тега — запасной текст (по TIMEZONE) для старых версий Telegram."""
+    fallback = {"t": "%H:%M", "d": "%d.%m.%Y", "dt": "%d.%m, %H:%M"}[fmt]
+    return f'<tg-time unix="{int(ts)}" format="{fmt}">{_dt(ts).strftime(fallback)}</tg-time>'
+
+
 def when(ts: int) -> str:
-    dt = _dt(ts)
-    if dt.date() == _now().date():
-        return dt.strftime("%H:%M")
-    return dt.strftime("%d.%m, %H:%M")
+    # если сообщение старше суток — показываем и дату
+    return local_time(ts, "t" if _now().timestamp() - ts < 20 * 3600 else "dt")
 
 
 def now_hm() -> str:
-    return _now().strftime("%H:%M")
+    return local_time(int(_now().timestamp()), "t")
 
 
 def label(media_label: str | None) -> str:
