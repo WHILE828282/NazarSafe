@@ -25,8 +25,8 @@ def kb(*rows: list[Btn]) -> InlineKeyboardMarkup:
 
 
 BACK = [Btn(text="← Назад", callback_data="nav:home")]
-# открывает настройки Telegram, там пункт «Автоматизация чатов»
-PROFILE_URL = "tg://settings"
+# открывает «Изменить профиль», внизу там — «Автоматизация чатов»
+PROFILE_URL = "tg://settings/edit"
 PROFILE_BTN = Btn(text="Подключить", url=PROFILE_URL)
 
 
@@ -197,48 +197,6 @@ async def cmd_stats(message: Message, db: Database, config: Config) -> None:
         f"С подпиской: {st['paid']}\n"
         f"Заработано: {st['stars']} ⭐"
     )
-
-
-LINK_CANDIDATES = [
-    "tg://settings/edit",
-    "tg://settings/my-profile/edit",
-    "tg://settings/edit_profile",
-    "tg://settings/profile",
-    "tg://settings/edit/chat-automation",
-    "tg://settings/chat-automation",
-    "tg://settings/business",
-    "tg://settings/business/chatbots",
-]
-
-
-@router.message(Command("linktest"))
-async def cmd_linktest(message: Message, config: Config) -> None:
-    """Админ: кнопки с вариантами ссылок, чтобы найти рабочую на своём клиенте."""
-    if message.from_user.id not in config.admin_ids:
-        return
-    for i, url in enumerate(LINK_CANDIDATES, 1):
-        try:
-            await message.answer(
-                f"<b>{i}.</b> <code>{url}</code>",
-                reply_markup=kb([Btn(text=f"Вариант {i}", url=url)]),
-            )
-        except TelegramBadRequest as e:
-            await message.answer(f"<b>{i}.</b> <code>{url}</code> — Telegram не принял: {t.esc(str(e))}")
-
-
-@router.message(F.reply_markup)
-async def inspect_buttons(message: Message, db: Database, bot: Bot, config: Config) -> None:
-    """Админ пересылает сообщение с кнопками — показываем, что в них зашито."""
-    if message.from_user.id not in config.admin_ids:
-        await cmd_start(message, db, bot, config)
-        return
-    lines = []
-    for row in message.reply_markup.inline_keyboard:
-        for b in row:
-            target = b.url or (b.web_app and b.web_app.url) or b.callback_data or (
-                b.login_url and b.login_url.url) or b.switch_inline_query or "—"
-            lines.append(f"<b>{t.esc(b.text)}</b>\n<code>{t.esc(str(target))}</code>")
-    await message.answer("<b>Кнопки в сообщении</b>\n\n" + ("\n\n".join(lines) or "кнопок нет"))
 
 
 @router.message()
