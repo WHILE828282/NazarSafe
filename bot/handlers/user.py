@@ -25,9 +25,6 @@ def kb(*rows: list[Btn]) -> InlineKeyboardMarkup:
 
 
 BACK = [Btn(text="← Назад", callback_data="nav:home")]
-# открывает «Изменить профиль», внизу там — «Автоматизация чатов»
-PROFILE_URL = "tg://settings/edit"
-PROFILE_BTN = Btn(text="Подключить", url=PROFILE_URL)
 
 
 def without_deeplinks(markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:
@@ -55,7 +52,7 @@ def home_kb(connected: bool, show_sub: bool, support: str | None) -> InlineKeybo
         rows.append([Btn(text="Уведомления", callback_data="nav:settings"),
                      Btn(text="Как это работает", callback_data="nav:about")])
     else:
-        rows.append([PROFILE_BTN, Btn(text="Как подключить", callback_data="nav:howto")])
+        rows.append([Btn(text="Как подключить", callback_data="nav:howto")])
         rows.append([Btn(text="Как это работает", callback_data="nav:about")])
     last = [SUB_BTN] if show_sub else []
     if support:
@@ -97,7 +94,7 @@ async def render(
 ) -> tuple[str, InlineKeyboardMarkup]:
     if page == "howto":
         me = await bot.me()
-        return t.howto(me.username), kb([PROFILE_BTN], BACK)
+        return t.howto(me.username), kb(BACK)
     if page == "about":
         return t.ABOUT, kb(BACK)
     if page == "settings":
