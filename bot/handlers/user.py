@@ -9,7 +9,7 @@ from aiogram.types import (
 )
 
 from .. import texts as t
-from ..access import available_plans, get_access
+from ..access import PLANS, available_plans, get_access
 from ..config import Config
 from ..db import Database, UserSettings
 
@@ -30,7 +30,15 @@ BACK = [Btn(text="← Назад", callback_data="nav:home")]
 SUB_BTN = Btn(text="Подписка ⭐", callback_data="nav:plans")
 
 
-def home_kb(connected: bool, show_sub: bool) -> InlineKeyboardMarkup:
+def support_url(contact: str) -> str | None:
+    if contact.startswith("@"):
+        return f"https://t.me/{contact[1:]}"
+    if contact.startswith("https://"):
+        return contact
+    return None
+
+
+def home_kb(connected: bool, show_sub: bool, support: str | None) -> InlineKeyboardMarkup:
     rows = []
     if connected:
         rows.append([Btn(text="Уведомления", callback_data="nav:settings"),
@@ -38,14 +46,26 @@ def home_kb(connected: bool, show_sub: bool) -> InlineKeyboardMarkup:
     else:
         rows.append([Btn(text="Как подключить", callback_data="nav:howto")])
         rows.append([Btn(text="Как это работает", callback_data="nav:about")])
-    if show_sub:
-        rows.append([SUB_BTN])
+    last = [SUB_BTN] if show_sub else []
+    if support:
+        last.append(Btn(text="Поддержка", url=support))
+    if last:
+        rows.append(last)
     return kb(*rows)
 
 
 def plans_kb(config: Config) -> InlineKeyboardMarkup:
-    rows = [[Btn(text=f"{name} · {price} ⭐", callback_data=f"buy:{code}")]
-            for code, name, price in available_plans(config)]
+    month = config.prices.get("month", 0)
+    rows = []
+    for code, name, price in available_plans(config):
+        label = f"{name} · {price} ⭐"
+        days = PLANS[code][1]
+        # показываем выгоду относительно помесячной оплаты
+        if month and days and days > 30:
+            full = month * round(days / 30)
+            if full > price:
+                label += f"  −{round((1 - price / full) * 100)}%"
+        rows.append([Btn(text=label, callback_data=f"buy:{code}")])
     return kb(*rows, BACK)
 
 
@@ -77,7 +97,7 @@ async def render(
         return t.plans(line), plans_kb(config)
     connected = await db.is_connected(user_id)
     show_sub = access.kind != "admin" and bool(available_plans(config))
-    return t.home(connected, line), home_kb(connected, show_sub)
+    return t.home(connected, line), home_kb(connected, show_sub, support_url(config.support))
 
 
 @router.message(CommandStart())

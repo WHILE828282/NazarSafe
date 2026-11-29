@@ -33,7 +33,7 @@ def load_config() -> Config:
         prices={
             "month": int(os.getenv("PRICE_MONTH", "100")),
             "quarter": int(os.getenv("PRICE_QUARTER", "250")),
-            "forever": int(os.getenv("PRICE_FOREVER", "500")),
+            "year": int(os.getenv("PRICE_YEAR", "900")),
         },
-        support=os.getenv("SUPPORT_CONTACT", "").strip(),
+        support=os.getenv("SUPPORT_CONTACT", "@NagirovSvr").strip(),
     )

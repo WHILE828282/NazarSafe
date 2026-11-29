@@ -12,7 +12,7 @@ FOREVER = -1
 PLANS: dict[str, tuple[str, int | None]] = {
     "month": ("Месяц", 30),
     "quarter": ("3 месяца", 90),
-    "forever": ("Навсегда", None),
+    "year": ("12 месяцев", 365),
 }
 
 
