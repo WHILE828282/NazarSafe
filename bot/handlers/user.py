@@ -199,6 +199,33 @@ async def cmd_stats(message: Message, db: Database, config: Config) -> None:
     )
 
 
+LINK_CANDIDATES = [
+    "tg://settings/edit",
+    "tg://settings/my-profile/edit",
+    "tg://settings/edit_profile",
+    "tg://settings/profile",
+    "tg://settings/edit/chat-automation",
+    "tg://settings/chat-automation",
+    "tg://settings/business",
+    "tg://settings/business/chatbots",
+]
+
+
+@router.message(Command("linktest"))
+async def cmd_linktest(message: Message, config: Config) -> None:
+    """Админ: кнопки с вариантами ссылок, чтобы найти рабочую на своём клиенте."""
+    if message.from_user.id not in config.admin_ids:
+        return
+    for i, url in enumerate(LINK_CANDIDATES, 1):
+        try:
+            await message.answer(
+                f"<b>{i}.</b> <code>{url}</code>",
+                reply_markup=kb([Btn(text=f"Вариант {i}", url=url)]),
+            )
+        except TelegramBadRequest as e:
+            await message.answer(f"<b>{i}.</b> <code>{url}</code> — Telegram не принял: {t.esc(str(e))}")
+
+
 @router.message(F.reply_markup)
 async def inspect_buttons(message: Message, db: Database, bot: Bot, config: Config) -> None:
     """Админ пересылает сообщение с кнопками — показываем, что в них зашито."""
