@@ -8,8 +8,8 @@
 3. `pip install -r requirements.txt && python -m bot`
    или `docker build -t multimod . && docker run -d --env-file .env -v $PWD/data:/app/data multimod`
 
-## Подключение (пользователю, нужен Premium)
-Настройки → Telegram Business → Чат-боты → @ваш_бот.
+## Подключение (Premium не нужен)
+Настройки → Автоматизация чатов (Chat Automation) → @ваш_бот.
 
 ## Функции
 - 🗑 удалённые сообщения (текст и медиа)
