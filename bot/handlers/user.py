@@ -25,9 +25,9 @@ def kb(*rows: list[Btn]) -> InlineKeyboardMarkup:
 
 
 BACK = [Btn(text="← Назад", callback_data="nav:home")]
-# открывает редактирование своего профиля, оттуда — «Автоматизация чатов»
-PROFILE_URL = "tg://settings/edit_profile"
-PROFILE_BTN = Btn(text="Открыть профиль", url=PROFILE_URL)
+# открывает настройки Telegram, там пункт «Автоматизация чатов»
+PROFILE_URL = "tg://settings"
+PROFILE_BTN = Btn(text="Подключить", url=PROFILE_URL)
 
 
 def without_deeplinks(markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:
