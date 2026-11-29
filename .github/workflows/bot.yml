@@ -1,0 +1,74 @@
+name: Run bot
+
+# Бот работает внутри GitHub Actions: каждый запуск длится ~5ч45м,
+# следующий уже стоит в очереди и стартует сразу после завершения.
+on:
+  schedule:
+    - cron: "17 * * * *"   # раз в час ставим запуск в очередь (подстраховка)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+# Одновременно работает только один экземпляр бота, следующий ждёт в очереди
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      ADMIN_IDS: ${{ secrets.ADMIN_IDS }}
+      DB_PATH: data/bot.db
+      RUN_SECONDS: "20700"   # 5ч45м, затем бот сам останавливается
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # База хранится в кэше Actions в зашифрованном виде (ключ = BOT_TOKEN)
+      - name: Restore database
+        uses: actions/cache/restore@v4
+        with:
+          path: data/bot.db.enc
+          key: botdb-${{ github.run_id }}
+          restore-keys: botdb-
+
+      - name: Decrypt database
+        run: |
+          mkdir -p data
+          if [ -f data/bot.db.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BOT_TOKEN \
+              -in data/bot.db.enc -out data/bot.db && echo "База восстановлена"
+          else
+            echo "Сохранённой базы нет, начинаем с нуля"
+          fi
+
+      - name: Run bot
+        run: python -m bot
+
+      - name: Encrypt database
+        if: always()
+        run: |
+          if [ -f data/bot.db ]; then
+            python -c "import sqlite3; c=sqlite3.connect('data/bot.db'); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.close()"
+            openssl enc -aes-256-cbc -pbkdf2 -pass env:BOT_TOKEN \
+              -in data/bot.db -out data/bot.db.enc
+          fi
+
+      - name: Save database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/bot.db.enc
+          key: botdb-${{ github.run_id }}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#0E0E10"/>
+  <g transform="translate(640 232) scale(0.6) translate(-320 -320)">
+    <path d="M320 175 l120 45 v85 c0 80 -50 130 -120 160 c-70 -30 -120 -80 -120 -160 v-85 z" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round"/>
+  </g>
+  <text x="640" y="430" text-anchor="middle" fill="#FFFFFF"
+        font-family="-apple-system, 'SF Pro Display', 'Inter', 'Helvetica Neue', Arial, sans-serif"
+        font-size="84" font-weight="700" letter-spacing="-1">NazarSafe</text>
+  <text x="640" y="490" text-anchor="middle" fill="#8A8A90"
+        font-family="-apple-system, 'SF Pro Text', 'Inter', 'Helvetica Neue', Arial, sans-serif"
+        font-size="34" font-weight="400">удалённое больше не исчезает</text>
+</svg>
