@@ -4,12 +4,32 @@ import logging
 from aiogram import Bot, Router
 from aiogram.types import BusinessConnection, BusinessMessagesDeleted, Message
 
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
 from .. import texts as t
+from ..access import get_access
+from ..config import Config
 from ..db import Database, StoredMessage
 from ..media import MEDIA_LABELS, TIMED_TITLES, TIMED_TYPES, extract_media, send_media
 
 router = Router(name="business")
 log = logging.getLogger(__name__)
+
+
+async def _can_notify(bot: Bot, db: Database, config: Config, owner_id: int) -> bool:
+    """Есть ли доступ. Если закончился — один раз предупреждаем."""
+    if (await get_access(db, config, owner_id)).active:
+        return True
+    _, _, notified = await db.get_access_row(owner_id)
+    if not notified:
+        await db.set_expired_notified(owner_id)
+        try:
+            await bot.send_message(owner_id, t.EXPIRED, reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text="Продлить ⭐", callback_data="nav:plans")]]
+            ))
+        except Exception as e:
+            log.warning("Не удалось предупредить %s: %s", owner_id, e)
+    return False
 
 
 def _name(m: Message) -> str:
@@ -41,18 +61,18 @@ async def on_connection(bc: BusinessConnection, bot: Bot, db: Database) -> None:
 
 
 @router.business_message()
-async def on_business_message(message: Message, bot: Bot, db: Database) -> None:
+async def on_business_message(message: Message, bot: Bot, db: Database, config: Config) -> None:
     owner_id = await db.get_connection_owner(message.business_connection_id)
     if owner_id is None:
         return
     # Сообщение владельца: проверяем, не ответ ли это на исчезающее медиа
     if message.from_user and message.from_user.id == owner_id:
-        await _maybe_save_timed(message, bot, db, owner_id)
+        await _maybe_save_timed(message, bot, db, config, owner_id)
         return
     await db.save_message(_stored(message))
 
 
-async def _maybe_save_timed(message: Message, bot: Bot, db: Database, owner_id: int) -> None:
+async def _maybe_save_timed(message: Message, bot: Bot, db: Database, config: Config, owner_id: int) -> None:
     """Исчезающие медиа не приходят боту напрямую. Если владелец ответит
     на такое сообщение, Telegram пришлёт его содержимое в reply_to_message."""
     reply = message.reply_to_message
@@ -66,6 +86,8 @@ async def _maybe_save_timed(message: Message, bot: Bot, db: Database, owner_id: 
         return
     if not (await db.get_settings(owner_id)).save_timed:
         return
+    if not await _can_notify(bot, db, config, owner_id):
+        return
     sender = t.who(_name(reply), reply.from_user.id if reply.from_user else None)
     caption = t.timed(sender, TIMED_TITLES[media_type])
     try:
@@ -76,7 +98,7 @@ async def _maybe_save_timed(message: Message, bot: Bot, db: Database, owner_id: 
 
 
 @router.edited_business_message()
-async def on_edited(message: Message, bot: Bot, db: Database) -> None:
+async def on_edited(message: Message, bot: Bot, db: Database, config: Config) -> None:
     conn_id = message.business_connection_id
     owner_id = await db.get_connection_owner(conn_id)
     if owner_id is None or (message.from_user and message.from_user.id == owner_id):
@@ -86,7 +108,7 @@ async def on_edited(message: Message, bot: Bot, db: Database) -> None:
     new = _stored(message, created_at=old.created_at if old else None)
 
     if old and (old.text != new.text or old.file_id != new.file_id):
-        if (await db.get_settings(owner_id)).notify_edits:
+        if (await db.get_settings(owner_id)).notify_edits and await _can_notify(bot, db, config, owner_id):
             text = t.edited(
                 t.who(old.from_name, old.from_id),
                 t.quote(old.text, MEDIA_LABELS.get(old.media_type)),
@@ -104,7 +126,7 @@ async def on_edited(message: Message, bot: Bot, db: Database) -> None:
 
 
 @router.deleted_business_messages()
-async def on_deleted(event: BusinessMessagesDeleted, bot: Bot, db: Database) -> None:
+async def on_deleted(event: BusinessMessagesDeleted, bot: Bot, db: Database, config: Config) -> None:
     owner_id = await db.get_connection_owner(event.business_connection_id)
     if owner_id is None:
         return
@@ -116,7 +138,7 @@ async def on_deleted(event: BusinessMessagesDeleted, bot: Bot, db: Database) -> 
         if old:
             found.append(old)
             await db.delete_message(event.business_connection_id, event.chat.id, mid)
-    if not notify or not found:
+    if not notify or not found or not await _can_notify(bot, db, config, owner_id):
         return
 
     found.sort(key=lambda m: m.message_id)

@@ -31,6 +31,14 @@ CREATE TABLE IF NOT EXISTS messages (
     PRIMARY KEY (connection_id, chat_id, message_id)
 );
 CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
+CREATE TABLE IF NOT EXISTS payments (
+    charge_id  TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL,
+    plan       TEXT    NOT NULL,
+    amount     INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    refunded   INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -66,7 +74,17 @@ class Database:
         self.conn.row_factory = aiosqlite.Row
         await self.conn.execute("PRAGMA journal_mode=WAL")
         await self.conn.executescript(SCHEMA)
+        await self._migrate()
         await self.conn.commit()
+
+    async def _migrate(self) -> None:
+        async with self.conn.execute("PRAGMA table_info(users)") as cur:
+            cols = {r["name"] for r in await cur.fetchall()}
+        # paid_until: 0 — не платил, -1 — навсегда, иначе unix-время окончания
+        if "paid_until" not in cols:
+            await self.conn.execute("ALTER TABLE users ADD COLUMN paid_until INTEGER NOT NULL DEFAULT 0")
+        if "expired_notified" not in cols:
+            await self.conn.execute("ALTER TABLE users ADD COLUMN expired_notified INTEGER NOT NULL DEFAULT 0")
 
     async def close(self) -> None:
         if self.conn:
@@ -97,6 +115,44 @@ class Database:
         await self.conn.execute(
             f"UPDATE users SET {field} = 1 - {field} WHERE user_id = ?", (user_id,)
         )
+        await self.conn.commit()
+
+    # --- доступ и оплата ---
+    async def get_access_row(self, user_id: int) -> tuple[int, int, bool]:
+        """(created_at, paid_until, expired_notified)"""
+        await self.ensure_user(user_id)
+        async with self.conn.execute(
+            "SELECT created_at, paid_until, expired_notified FROM users WHERE user_id = ?", (user_id,)
+        ) as cur:
+            r = await cur.fetchone()
+        return r["created_at"], r["paid_until"], bool(r["expired_notified"])
+
+    async def set_paid_until(self, user_id: int, paid_until: int) -> None:
+        await self.ensure_user(user_id)
+        await self.conn.execute(
+            "UPDATE users SET paid_until = ?, expired_notified = 0 WHERE user_id = ?",
+            (paid_until, user_id),
+        )
+        await self.conn.commit()
+
+    async def set_expired_notified(self, user_id: int) -> None:
+        await self.conn.execute("UPDATE users SET expired_notified = 1 WHERE user_id = ?", (user_id,))
+        await self.conn.commit()
+
+    async def add_payment(self, charge_id: str, user_id: int, plan: str, amount: int) -> None:
+        await self.conn.execute(
+            "INSERT OR IGNORE INTO payments(charge_id, user_id, plan, amount, created_at) VALUES (?, ?, ?, ?, ?)",
+            (charge_id, user_id, plan, amount, int(time.time())),
+        )
+        await self.conn.commit()
+
+    async def get_payment(self, charge_id: str) -> dict | None:
+        async with self.conn.execute("SELECT * FROM payments WHERE charge_id = ?", (charge_id,)) as cur:
+            r = await cur.fetchone()
+        return dict(r) if r else None
+
+    async def mark_refunded(self, charge_id: str) -> None:
+        await self.conn.execute("UPDATE payments SET refunded = 1 WHERE charge_id = ?", (charge_id,))
         await self.conn.commit()
 
     # --- connections ---
@@ -159,6 +215,8 @@ class Database:
             "users": "SELECT COUNT(*) FROM users",
             "connected": "SELECT COUNT(DISTINCT user_id) FROM connections WHERE is_enabled=1",
             "messages": "SELECT COUNT(*) FROM messages",
+            "paid": "SELECT COUNT(*) FROM users WHERE paid_until = -1 OR paid_until > strftime('%s','now')",
+            "stars": "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE refunded = 0",
         }.items():
             async with self.conn.execute(sql) as cur:
                 out[key] = (await cur.fetchone())[0]

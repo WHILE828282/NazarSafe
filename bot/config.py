@@ -12,6 +12,9 @@ class Config:
     db_path: str
     admin_ids: frozenset[int]
     retention_days: int
+    trial_days: int
+    prices: dict[str, int]  # тариф -> цена в звёздах (0 = тариф выключен)
+    support: str            # контакт для /paysupport
 
 
 def load_config() -> Config:
@@ -26,4 +29,11 @@ def load_config() -> Config:
         db_path=os.getenv("DB_PATH", "data/bot.db"),
         admin_ids=admins,
         retention_days=int(os.getenv("RETENTION_DAYS", "30")),
+        trial_days=int(os.getenv("TRIAL_DAYS", "3")),
+        prices={
+            "month": int(os.getenv("PRICE_MONTH", "100")),
+            "quarter": int(os.getenv("PRICE_QUARTER", "250")),
+            "forever": int(os.getenv("PRICE_FOREVER", "500")),
+        },
+        support=os.getenv("SUPPORT_CONTACT", "").strip(),
     )

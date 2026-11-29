@@ -9,6 +9,7 @@ from aiogram.types import (
 )
 
 from .. import texts as t
+from ..access import available_plans, get_access
 from ..config import Config
 from ..db import Database, UserSettings
 
@@ -26,12 +27,26 @@ def kb(*rows: list[Btn]) -> InlineKeyboardMarkup:
 BACK = [Btn(text="← Назад", callback_data="nav:home")]
 
 
-def home_kb(connected: bool) -> InlineKeyboardMarkup:
+SUB_BTN = Btn(text="Подписка ⭐", callback_data="nav:plans")
+
+
+def home_kb(connected: bool, show_sub: bool) -> InlineKeyboardMarkup:
+    rows = []
     if connected:
-        return kb([Btn(text="Уведомления", callback_data="nav:settings"),
-                   Btn(text="Как это работает", callback_data="nav:about")])
-    return kb([Btn(text="Как подключить", callback_data="nav:howto")],
-              [Btn(text="Как это работает", callback_data="nav:about")])
+        rows.append([Btn(text="Уведомления", callback_data="nav:settings"),
+                     Btn(text="Как это работает", callback_data="nav:about")])
+    else:
+        rows.append([Btn(text="Как подключить", callback_data="nav:howto")])
+        rows.append([Btn(text="Как это работает", callback_data="nav:about")])
+    if show_sub:
+        rows.append([SUB_BTN])
+    return kb(*rows)
+
+
+def plans_kb(config: Config) -> InlineKeyboardMarkup:
+    rows = [[Btn(text=f"{name} · {price} ⭐", callback_data=f"buy:{code}")]
+            for code, name, price in available_plans(config)]
+    return kb(*rows, BACK)
 
 
 def settings_kb(s: UserSettings) -> InlineKeyboardMarkup:
@@ -46,7 +61,9 @@ def settings_kb(s: UserSettings) -> InlineKeyboardMarkup:
     )
 
 
-async def render(page: str, user_id: int, db: Database, bot: Bot) -> tuple[str, InlineKeyboardMarkup]:
+async def render(
+    page: str, user_id: int, db: Database, bot: Bot, config: Config
+) -> tuple[str, InlineKeyboardMarkup]:
     if page == "howto":
         me = await bot.me()
         return t.howto(me.username), kb(BACK)
@@ -54,14 +71,19 @@ async def render(page: str, user_id: int, db: Database, bot: Bot) -> tuple[str, 
         return t.ABOUT, kb(BACK)
     if page == "settings":
         return t.SETTINGS, settings_kb(await db.get_settings(user_id))
+    access = await get_access(db, config, user_id)
+    line = t.access_line(access.kind, access.until)
+    if page == "plans":
+        return t.plans(line), plans_kb(config)
     connected = await db.is_connected(user_id)
-    return t.home(connected), home_kb(connected)
+    show_sub = access.kind != "admin" and bool(available_plans(config))
+    return t.home(connected, line), home_kb(connected, show_sub)
 
 
 @router.message(CommandStart())
-async def cmd_start(message: Message, db: Database, bot: Bot) -> None:
+async def cmd_start(message: Message, db: Database, bot: Bot, config: Config) -> None:
     await db.ensure_user(message.from_user.id)
-    text, markup = await render("home", message.from_user.id, db, bot)
+    text, markup = await render("home", message.from_user.id, db, bot, config)
     await send_with_banner(message, text, markup)
 
 
@@ -78,14 +100,14 @@ async def send_with_banner(message: Message, text: str, markup: InlineKeyboardMa
 
 
 @router.message(Command("settings"))
-async def cmd_settings(message: Message, db: Database, bot: Bot) -> None:
-    text, markup = await render("settings", message.from_user.id, db, bot)
+async def cmd_settings(message: Message, db: Database, bot: Bot, config: Config) -> None:
+    text, markup = await render("settings", message.from_user.id, db, bot, config)
     await message.answer(text, reply_markup=markup)
 
 
 @router.message(Command("help"))
-async def cmd_help(message: Message, db: Database, bot: Bot) -> None:
-    text, markup = await render("howto", message.from_user.id, db, bot)
+async def cmd_help(message: Message, db: Database, bot: Bot, config: Config) -> None:
+    text, markup = await render("howto", message.from_user.id, db, bot, config)
     await message.answer(text, reply_markup=markup)
 
 
@@ -101,14 +123,14 @@ async def _show(cb: CallbackQuery, text: str, markup: InlineKeyboardMarkup) -> N
 
 
 @router.callback_query(F.data.startswith("nav:"))
-async def cb_nav(cb: CallbackQuery, db: Database, bot: Bot) -> None:
-    await _show(cb, *await render(cb.data[4:], cb.from_user.id, db, bot))
+async def cb_nav(cb: CallbackQuery, db: Database, bot: Bot, config: Config) -> None:
+    await _show(cb, *await render(cb.data[4:], cb.from_user.id, db, bot, config))
 
 
 @router.callback_query(F.data.startswith("t:"))
-async def cb_toggle(cb: CallbackQuery, db: Database, bot: Bot) -> None:
+async def cb_toggle(cb: CallbackQuery, db: Database, bot: Bot, config: Config) -> None:
     await db.toggle_setting(cb.from_user.id, cb.data[2:])
-    await _show(cb, *await render("settings", cb.from_user.id, db, bot))
+    await _show(cb, *await render("settings", cb.from_user.id, db, bot, config))
 
 
 @router.message(Command("stats"))
@@ -120,11 +142,13 @@ async def cmd_stats(message: Message, db: Database, config: Config) -> None:
         "<b>Статистика</b>\n\n"
         f"Пользователей: {st['users']}\n"
         f"Подключено: {st['connected']}\n"
-        f"Сообщений в кэше: {st['messages']}"
+        f"Сообщений в кэше: {st['messages']}\n"
+        f"С подпиской: {st['paid']}\n"
+        f"Заработано: {st['stars']} ⭐"
     )
 
 
 @router.message()
-async def fallback(message: Message, db: Database, bot: Bot) -> None:
+async def fallback(message: Message, db: Database, bot: Bot, config: Config) -> None:
     """На любой другой текст — просто показываем меню."""
-    await cmd_start(message, db, bot)
+    await cmd_start(message, db, bot, config)

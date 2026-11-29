@@ -10,17 +10,77 @@ DESCRIPTION = (
 SHORT_DESCRIPTION = "Удалённые и изменённые сообщения — в одном месте."
 
 
-def home(connected: bool) -> str:
+def date(ts: int) -> str:
+    return datetime.fromtimestamp(ts).strftime("%d.%m.%Y")
+
+
+def access_line(kind: str, until: int | None) -> str:
+    if kind == "trial":
+        left = max(1, round((until - datetime.now().timestamp()) / 86400))
+        return f"Пробный период — {left} {plural(left, 'день', 'дня', 'дней')}."
+    if kind == "paid":
+        return f"Подписка до {date(until)}."
+    if kind == "forever":
+        return "Доступ навсегда."
+    if kind == "expired":
+        return "<b>Доступ закончился</b> — уведомления на паузе."
+    return ""
+
+
+def home(connected: bool, access: str = "") -> str:
     if connected:
-        return (
+        text = (
             "<b>Всё работает.</b> Если собеседник удалит или изменит сообщение, "
             "оно появится здесь."
         )
+    else:
+        text = (
+            "Сохраняю то, что от вас пытаются скрыть: удалённые сообщения, "
+            "правки, фото и голосовые с таймером.\n\n"
+            "Бот пока не подключён — это займёт полминуты."
+        )
+    if not access:
+        return text
+    return f"{text}\n\n{access if '<b>' in access else f'<i>{access}</i>'}"
+
+
+def plans(access: str) -> str:
     return (
-        "Сохраняю то, что от вас пытаются скрыть: удалённые сообщения, "
-        "правки, фото и голосовые с таймером.\n\n"
-        "Бот пока не подключён — это займёт полминуты."
-    )
+        "<b>Подписка</b>\n\n"
+        "Удалённые, изменённые и исчезающие сообщения — без ограничений.\n"
+        "Оплата звёздами Telegram, прямо в чате.\n\n"
+        f"{access}"
+    ).strip()
+
+
+def invoice_description(plan: str) -> str:
+    return {
+        "month": "Доступ ко всем функциям на 30 дней.",
+        "quarter": "Доступ ко всем функциям на 90 дней.",
+        "forever": "Доступ ко всем функциям навсегда. Один платёж.",
+    }.get(plan, "Доступ ко всем функциям.")
+
+
+def paid(paid_until: int) -> str:
+    if paid_until == -1:
+        return "<b>Оплачено</b>\n\nДоступ открыт навсегда. Спасибо!"
+    return f"<b>Оплачено</b>\n\nПодписка действует до {date(paid_until)}. Спасибо!"
+
+
+def paysupport(contact: str) -> str:
+    text = "<b>Вопросы по оплате</b>\n\n"
+    if contact:
+        text += f"Напишите {contact} — разберёмся и, если нужно, вернём звёзды."
+    else:
+        text += "Опишите проблему ответом на это сообщение — мы разберёмся."
+    return text
+
+
+EXPIRED = (
+    "<b>Доступ закончился</b>\n\n"
+    "Сообщения по-прежнему сохраняются, но уведомления на паузе. "
+    "Продлите подписку — и всё снова заработает."
+)
 
 
 def howto(username: str) -> str:
