@@ -1,6 +1,19 @@
 """Все тексты бота в одном месте. Формат — HTML."""
 import html
+import os
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+# Часовой пояс для времени в уведомлениях (все пользователи — по Москве)
+TZ = ZoneInfo(os.getenv("TIMEZONE", "Europe/Moscow"))
+
+
+def _now() -> datetime:
+    return datetime.now(TZ)
+
+
+def _dt(ts: int) -> datetime:
+    return datetime.fromtimestamp(ts, TZ)
 
 DESCRIPTION = (
     "Показывает сообщения, которые собеседник удалил или изменил, "
@@ -11,12 +24,12 @@ SHORT_DESCRIPTION = "Удалённые и изменённые сообщени
 
 
 def date(ts: int) -> str:
-    return datetime.fromtimestamp(ts).strftime("%d.%m.%Y")
+    return _dt(ts).strftime("%d.%m.%Y")
 
 
 def access_line(kind: str, until: int | None) -> str:
     if kind == "trial":
-        left = max(1, round((until - datetime.now().timestamp()) / 86400))
+        left = max(1, round((until - _now().timestamp()) / 86400))
         return f"Пробный период — {left} {plural(left, 'день', 'дня', 'дней')}."
     if kind == "paid":
         return f"Подписка до {date(until)}."
@@ -128,14 +141,14 @@ def who(name: str | None, user_id: int | None) -> str:
 
 
 def when(ts: int) -> str:
-    dt = datetime.fromtimestamp(ts)
-    if dt.date() == datetime.now().date():
+    dt = _dt(ts)
+    if dt.date() == _now().date():
         return dt.strftime("%H:%M")
     return dt.strftime("%d.%m, %H:%M")
 
 
 def now_hm() -> str:
-    return datetime.now().strftime("%H:%M")
+    return _now().strftime("%H:%M")
 
 
 def label(media_label: str | None) -> str:
