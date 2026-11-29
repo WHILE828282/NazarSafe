@@ -15,6 +15,7 @@ class Config:
     trial_days: int
     prices: dict[str, int]  # тариф -> цена в звёздах (0 = тариф выключен)
     support: str            # контакт для /paysupport
+    grant_code: str = ""    # секретный код для выдачи безлимита ("" — выключено)
 
 
 def load_config() -> Config:
@@ -36,4 +37,5 @@ def load_config() -> Config:
             "year": int(os.getenv("PRICE_YEAR", "900")),
         },
         support=os.getenv("SUPPORT_CONTACT", "@NagirovSvr").strip(),
+        grant_code=os.getenv("GRANT_CODE", "").strip(),
     )

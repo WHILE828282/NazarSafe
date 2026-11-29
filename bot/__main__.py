@@ -9,7 +9,7 @@ from aiogram.types import BotCommand
 from . import texts
 from .config import load_config
 from .db import Database
-from .handlers import business, payments, user
+from .handlers import business, grant, payments, user
 
 
 async def cleanup_loop(db: Database, days: int) -> None:
@@ -28,7 +28,7 @@ async def main() -> None:
 
     bot = Bot(config.bot_token, default=DefaultBotProperties(parse_mode="HTML", link_preview_is_disabled=True))
     dp = Dispatcher(db=db, config=config)
-    dp.include_routers(business.router, payments.router, user.router)
+    dp.include_routers(business.router, payments.router, grant.router, user.router)
 
     await bot.set_my_commands([
         BotCommand(command="start", description="Главное меню"),

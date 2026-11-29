@@ -226,3 +226,25 @@ def edited(sender: str, old: str, new: str, sent_at: int) -> str:
 
 def timed(sender: str, title: str) -> str:
     return f"🔥 <b>{sender}</b> · {title.lower()}"
+
+
+# --- выдача безлимита по коду ---
+GRANT_ASK = (
+    "<b>Код принят</b>\n\n"
+    "Пришлите ID человека или перешлите любое его сообщение — выдам безлимит.\n"
+    "<i>Чтобы забрать безлимит, пришлите ID с минусом: -123456789</i>"
+)
+GRANT_BAD_ID = "Не похоже на ID — нужны только цифры, например <code>123456789</code>."
+GRANT_NOTIFY = "<b>Вам открыт безлимитный доступ</b>\n\nВсе функции бота — без ограничений и без оплаты."
+GRANT_NOT_NOTIFIED = (
+    "<i>Уведомить человека не получилось — он ещё не запускал бота. "
+    "Доступ уже выдан, он увидит его после /start.</i>"
+)
+
+
+def grant_done(user_id: int) -> str:
+    return f"Готово — у <code>{user_id}</code> безлимит."
+
+
+def grant_revoked(user_id: int) -> str:
+    return f"Безлимит у <code>{user_id}</code> снят."
