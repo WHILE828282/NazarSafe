@@ -199,6 +199,21 @@ async def cmd_stats(message: Message, db: Database, config: Config) -> None:
     )
 
 
+@router.message(F.reply_markup)
+async def inspect_buttons(message: Message, db: Database, bot: Bot, config: Config) -> None:
+    """Админ пересылает сообщение с кнопками — показываем, что в них зашито."""
+    if message.from_user.id not in config.admin_ids:
+        await cmd_start(message, db, bot, config)
+        return
+    lines = []
+    for row in message.reply_markup.inline_keyboard:
+        for b in row:
+            target = b.url or (b.web_app and b.web_app.url) or b.callback_data or (
+                b.login_url and b.login_url.url) or b.switch_inline_query or "—"
+            lines.append(f"<b>{t.esc(b.text)}</b>\n<code>{t.esc(str(target))}</code>")
+    await message.answer("<b>Кнопки в сообщении</b>\n\n" + ("\n\n".join(lines) or "кнопок нет"))
+
+
 @router.message()
 async def fallback(message: Message, db: Database, bot: Bot, config: Config) -> None:
     """На любой другой текст — просто показываем меню."""
